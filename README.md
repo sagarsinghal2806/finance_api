@@ -1,253 +1,84 @@
-# Finance Data Processing & Access Control API
+# 💳 Finance Data Processing & Access Control API
 
-A high-performance, secure backend for financial record management — built as an internship submission to demonstrate senior-level architectural thinking, financial data integrity patterns, and ML integration in a real-world fintech context.
+A production-ready, secure backend designed for high-integrity financial record management. This project was developed as an internship submission to demonstrate architectural maturity, focusing on **granular security (RBAC)**, **immutable audit trails**, and **statistical anomaly detection**.
 
-## Tech Stack
+## 🚀 The Mission
+In fintech, "good enough" isn't enough. I built this API to solve three specific problems:
+1.  **Role Explosion:** Preventing "role-bloat" using atomic permission-based access.
+2.  **The "Delete" Problem:** Implementing soft-deletes and immutable logs for compliance.
+3.  **Silent Errors:** Using Z-Score analysis to catch unusual data entries before they become accounting nightmares.
+
+---
+
+## 🛠️ Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| Framework | FastAPI (Python 3.12+, async) |
-| Database | MongoDB with Motor (async driver) |
-| Auth | JWT (HS256) + bcrypt via passlib |
-| Validation | Pydantic v2 — strict request/response schemas |
-| Anomaly Detection | NumPy Z-Score (PredictiveService) |
-| RBAC | Permission-based FastAPI dependency injection |
+| :--- | :--- |
+| **Framework** | **FastAPI** (Python 3.10+, fully asynchronous) |
+| **Database** | **MongoDB Atlas** (Cloud-hosted) via **Motor** |
+| **Auth** | **JWT** (HS256) + **Bcrypt** password hashing |
+| **Validation** | **Pydantic v2** (Strict data enforcement) |
+| **Analytics** | **NumPy** (Vectorized Z-Score calculations) |
+| **Documentation** | **Swagger UI / OpenAPI** (Interactive testing) |
 
 ---
 
-## Project Structure
+## 🏗️ Project Architecture
 
-```
+```text
 finance_api/
-├── main.py                          # FastAPI app, lifespan, middleware, router registration
-├── seed.py                          # Database seeder — 3 users + 50 records
-├── requirements.txt
-├── .env.example
-│
-├── models/
-│   └── schemas.py                   # All Pydantic v2 models (User, Record, Audit, Dashboard)
-│
-├── config/
-│   └── database.py                  # Motor async client + index creation
-│
-├── middleware/
-│   ├── auth.py                      # JWT decode, bcrypt, OAuth2PasswordBearer
-│   └── rbac.py                      # Permission-based dependency factory
-│
-├── services/
-│   ├── finance_service.py           # CRUD with soft-delete, audit + anomaly hooks
-│   ├── dashboard_service.py         # MongoDB aggregation pipeline
-│   ├── audit_service.py             # Immutable audit trail writer
-│   └── predictive_service.py        # Z-Score anomaly detection (NumPy)
-│
-└── routers/
-    ├── auth.py                      # POST /register, POST /login
-    ├── finance.py                   # CRUD on /records
-    └── dashboard.py                 # GET /dashboard, GET /dashboard/export
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.12+
-- MongoDB running locally (`mongod`) or a MongoDB Atlas URI
-
-### Installation
-
-```bash
-# Clone the repo
-git clone <your-repo-url>
-cd finance_api
-
-# Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-
+├── main.py              # App entry point & index-driven lifespan
+├── seed.py              # Mock data generator (3 roles, 50+ records)
+├── config/              # Database & environment wiring
+├── middleware/          # Security gates (Auth & RBAC logic)
+├── models/              # Pydantic schemas (The "source of truth")
+├── routers/             # Clean, decoupled API endpoints
+└── services/            # The "Brain" (Business logic, ML, & Auditing)
+### 🔐 Deep Dive: Permission-Based RBAC
+Most beginners check roles directly (e.g., if user.role == "admin"). That approach breaks the moment you need a "Junior Admin" or a "Super Viewer.
+"I implemented Atomic Permission Strings. Instead of checking who the user is, the API checks what the user is allowed to do.
+Python
+# The logic: Route handlers stay clean and descriptive
+@router.post("/records")
+async def create_record(user = Depends(require_permission("CAN_EDIT_RECORDS"))):
+    ...
+Why this matters:
+Zero Logic Duplication: All security logic lives in one middleware factory.
+Scalability: Adding a "Manager" role takes 5 seconds—you just give them a list of permission strings.
+Transparency: Every endpoint explicitly states its requirements in the code.
+### 📈 Intelligent Anomaly Detection
+Instead of hardcoded limits (like "flag anything over ₹50k"), I used the NumPy-powered PredictiveService to calculate spending baselines.
+The Math: $Z$-Score (Gaussian Outlier Detection)
+When a transaction is submitted, the API looks at the user’s history for that specific category and calculates:
+$$Z = \frac{|x - \mu|}{\sigma}$$
+Where:
+$x$ = New transaction amount.
+$\mu$ = Historical mean for this user/category.
+$\sigma$ = Standard deviation.
+The "3-Sigma" Rule: If $Z > 3$, the transaction is statistically an outlier (99.7% different from the norm) and is flagged as a potential_anomaly. This allows the system to learn that ₹1,00,000 for "Payroll" is normal, but ₹5,000 for "Office Supplies" is suspicious.
+### 🏛️ Data Integrity Patterns
+1. Immutable Audit Trail
+Mutating financial data is a high-risk action. Every PUT or DELETE request automatically triggers the AuditService, which snapshots the "Before" and "After" states into a separate MongoDB collection. This creates a permanent, tamper-proof history for compliance (SOX/PCI-DSS).
+2. Soft-Deletes
+We never truly "delete" money. Records are marked with is_deleted: true. This preserves data for historical reports while removing them from the active UI view.
+3. Aggregation Pipelines
+Dashboard stats aren't calculated in Python. I used MongoDB Aggregation Pipelines to sum and group millions of records directly on the database server, keeping the API fast and memory-efficient.
+### 🛠️ Setup & Execution
+1. Environment Configuration
+Create a .env file in the root directory:
+Plaintext
+MONGO_URI=mongodb+srv://<user>:<pass>@clusteraura.mongodb.net/finance_db
+JWT_SECRET=your_random_secret_here
+2. Quick StartBash
 # Install dependencies
 pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env — set MONGO_URI and JWT_SECRET
-```
-
-### Seed the Database
-
-```bash
+# Seed the database with Admin, Analyst, and Viewer accounts
 python seed.py
-```
-
-This creates three users and 50 realistic financial records:
-
-| Role    | Email                  | Password     | Permissions |
-|---------|------------------------|--------------|-------------|
-| Admin   | admin@finance.com      | password123  | ADMIN (wildcard) |
-| Analyst | analyst@finance.com    | password123  | CAN_READ_ANALYTICS, CAN_EXPORT_REPORTS |
-| Viewer  | viewer@finance.com     | password123  | CAN_VIEW_RECORDS |
-
-### Run the Server
-
-```bash
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
-```
-
-API docs available at: `http://localhost:8000/docs`
-
----
-
-## API Reference
-
-### Authentication
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/register` | Register a new user |
-| POST | `/api/auth/login` | Get JWT access token |
-
-### Financial Records
-
-All endpoints require `Authorization: Bearer <token>`.
-
-| Method | Endpoint | Permission Required |
-|--------|----------|---------------------|
-| POST | `/api/records` | `CAN_EDIT_RECORDS` |
-| GET | `/api/records` | `CAN_READ_ANALYTICS` |
-| PUT | `/api/records/{id}` | `CAN_EDIT_RECORDS` |
-| DELETE | `/api/records/{id}` | `CAN_EDIT_RECORDS` |
-
-### Dashboard
-
-| Method | Endpoint | Permission Required |
-|--------|----------|---------------------|
-| GET | `/api/dashboard` | `CAN_READ_ANALYTICS` |
-| GET | `/api/dashboard/export` | `CAN_READ_ANALYTICS` |
-
----
-
-## Architectural Decisions
-
-### Why Permission-Based RBAC Over Simple Role Checks
-
-Most introductory RBAC implementations check a user's `role` field directly in each route handler:
-
-```python
-# ❌ Naive role-based approach
-if user["role"] != "admin":
-    raise HTTPException(403, "Forbidden")
-```
-
-This approach breaks down in real systems for a predictable reason: roles are coarse labels that bundle many capabilities together. The moment a business requirement creates an edge case — an Analyst who can export reports but cannot edit records, a Senior Viewer who can read analytics but not raw transaction data — the role matrix explodes. You end up with roles like `ANALYST_WITH_EXPORT`, `SENIOR_ANALYST_NO_EDIT`, and so on.
-
-This system uses **atomic permission strings** instead:
-
-```python
-# ✅ Permission-based approach
-@router.post("/records")
-async def create_record(
-    user = Depends(require_permission("CAN_EDIT_RECORDS"))
-):
-    ...
-```
-
-Each route declares exactly the capability it requires. User profiles carry a list of permission strings. The RBAC check is a single set-membership test. Benefits:
-
-- **Self-documenting**: Reading a route handler tells you precisely what access it requires.
-- **Extensible without schema changes**: Adding a new capability means adding a new string constant, not a new role row.
-- **Diff-friendly**: Permission changes in code review are explicit and reviewable.
-- **Superuser escape hatch**: `ADMIN` permission satisfies any specific check without embedding special logic in every route.
-
-The `require_permission()` factory returns a FastAPI dependency that (a) authenticates the bearer token and (b) checks permissions — so route handlers receive the user context without any additional DB round-trips.
-
----
-
-### How the ML Anomaly Detection Works
-
-The `PredictiveService` integrates a lightweight statistical model directly into the transaction creation pipeline.
-
-**Method: Z-Score (Gaussian Outlier Detection)**
-
-For a given `(user_id, category)` pair, we fetch all historical EXPENSE amounts from MongoDB and compute:
-
-```
-Z = |x - μ| / σ
-```
-
-Where:
-- `x` = the new transaction amount
-- `μ` = mean of historical amounts for this user/category (via `np.mean`)
-- `σ` = standard deviation of historical amounts (via `np.std`)
-
-If `Z > 3`, the transaction falls outside 99.7% of the historical distribution (the 3-sigma rule). It is flagged with `potential_anomaly: true` in the response.
-
-```python
-# NOTE: Using Z-Score for anomaly detection here to demonstrate how ML
-# can be integrated into traditional fintech CRUD apps.
-z_score = abs((amount - mean) / std_dev)
-return z_score > 3.0
-```
-
-**Why Z-Score?**
-
-- **Adaptive baseline**: Unlike a hardcoded threshold, Z-Score learns the user's spending pattern per category. A user who regularly spends ₹80,000 on Payroll won't be flagged; a user who typically spends ₹500 on Office Supplies will be flagged if they submit ₹50,000.
-- **No training required**: It operates on live query results with no model training step, making it production-deployable on day one.
-- **Interpretable**: The Z-Score value can be logged in the audit trail, giving compliance teams a quantifiable reason for each flag.
-
-**Guards against false positives:**
-
-1. Requires at least 5 historical records before flagging (cold-start protection).
-2. If `σ = 0` (all past amounts identical), returns `False` conservatively.
-3. Anomaly detection runs *before* inserting the record, so the new transaction doesn't influence its own detection.
-
-**Production extension path:**
-
-- Replace with **Isolation Forest** for multivariate anomalies (amount + time-of-day + category + IP geolocation).
-- Stream historical amounts through a **Kafka topic** to decouple anomaly detection latency from the write path.
-- Store Z-Score values in the audit log for downstream compliance reporting.
-
----
-
-## Data Integrity Patterns
-
-### Soft Deletes
-
-Records are never physically removed from MongoDB. Instead, `is_deleted: true` is set. This means:
-
-- Deleted records remain queryable for compliance audits.
-- The audit log captures the full pre-deletion snapshot.
-- Aggregation pipelines simply filter `is_deleted: false` — no joins or tombstones needed.
-
-### Immutable Audit Trail
-
-Every CREATE, UPDATE, and DELETE on a `FinancialRecord` writes an `AuditLog` document capturing:
-
-```json
-{
-  "user_id": "...",
-  "action": "UPDATE",
-  "record_id": "...",
-  "old_values": { "amount": 5000, "category": "Software" },
-  "new_values": { "amount": 7500, "category": "Software" },
-  "timestamp": "2025-04-01T10:30:00Z"
-}
-```
-
-This pattern satisfies common financial compliance requirements (SOX, PCI-DSS) where a complete history of data changes must be preserved.
-
-### MongoDB Aggregation Pipeline (Dashboard)
-
-The dashboard summary is computed in a single pipeline call — no records are transferred to the application server:
-
-```
-$match (user + is_deleted) → $group (by category + type, $sum amount) → $sort
-```
-
-This scales to millions of records without memory pressure, unlike approaches that load all records and sum in Python.
-
----
-
-## License
-
-MIT
+# Launch the server
+uvicorn main:app --reload
+3. Testing the API
+Open your browser to http://localhost:8000/docs.
+Step 1: Use admin@example.com / admin123 to get a JWT token.
+Step 2: Click Authorize and paste the token.
+Step 3: Explore the endpoints—try deleting a record as a "Viewer" to see the RBAC in action!
+## Developed by Sagar Singhal — April 2026
