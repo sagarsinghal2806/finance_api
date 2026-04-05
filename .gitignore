@@ -1,0 +1,16 @@
+# Environments
+venv_finance/
+.venv/
+env/
+
+# Secrets
+.env
+
+# Python junk
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS files
+.DS_Store
+Thumbs.db
